@@ -1,0 +1,74 @@
+-- Practice manager data model (CRM terms in brackets).
+-- client  [account/household]: who pays and who you talk to.
+-- student [contact]: who is taught; belongs to one client.
+-- inquiry [lead]: someone asking about lessons; links to a client once converted.
+-- session [activity]: one lesson, for one or more students of a client.
+-- Money is integer cents so totals never drift from float rounding.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS client (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL,
+    email       TEXT,
+    phone       TEXT,
+    kind        TEXT NOT NULL DEFAULT 'tutoring' CHECK (kind IN ('tutoring', 'software')),
+    notes       TEXT,
+    created_on  TEXT NOT NULL DEFAULT (date('now'))
+);
+
+CREATE TABLE IF NOT EXISTS student (
+    id          INTEGER PRIMARY KEY,
+    client_id   INTEGER NOT NULL REFERENCES client(id),
+    name        TEXT NOT NULL,
+    grade       TEXT,
+    notes       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS inquiry (
+    id            INTEGER PRIMARY KEY,
+    client_id     INTEGER REFERENCES client(id),  -- NULL until converted
+    contact_name  TEXT NOT NULL,
+    received_on   TEXT,                            -- ISO date; NULL when the source had none
+    source        TEXT,                            -- kijiji, referral, website ...
+    status        TEXT NOT NULL DEFAULT 'new'
+                  CHECK (status IN ('new', 'contacted', 'converted', 'lost')),
+    notes         TEXT,
+    CHECK (status != 'converted' OR client_id IS NOT NULL)
+);
+
+CREATE TABLE IF NOT EXISTS inquiry_subject (
+    inquiry_id  INTEGER NOT NULL REFERENCES inquiry(id) ON DELETE CASCADE,
+    class       TEXT NOT NULL,  -- e.g. Math 30-1
+    subject     TEXT,           -- e.g. math
+    PRIMARY KEY (inquiry_id, class)
+);
+
+CREATE TABLE IF NOT EXISTS session (
+    id                  INTEGER PRIMARY KEY,
+    client_id           INTEGER NOT NULL REFERENCES client(id),
+    held_on             TEXT NOT NULL,
+    hours               REAL NOT NULL CHECK (hours > 0),
+    rate_cents          INTEGER NOT NULL CHECK (rate_cents >= 0),
+    received_cents      INTEGER,          -- NULL = not paid yet
+    location            TEXT,
+    class               TEXT,
+    subject             TEXT,
+    topics              TEXT,
+    travel_cost_cents   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS session_student (
+    session_id  INTEGER NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+    student_id  INTEGER NOT NULL REFERENCES student(id),
+    PRIMARY KEY (session_id, student_id)
+);
+
+-- A session's students must belong to the session's client, or billing goes to the wrong family.
+CREATE TRIGGER IF NOT EXISTS session_student_same_client
+BEFORE INSERT ON session_student
+WHEN (SELECT client_id FROM student WHERE id = NEW.student_id)
+  IS NOT (SELECT client_id FROM session WHERE id = NEW.session_id)
+BEGIN
+    SELECT RAISE(ABORT, 'student belongs to a different client than the session');
+END;
