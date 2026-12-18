@@ -1,0 +1,40 @@
+# Data model
+
+The tables are in `src/practice/schema.sql` and the code is in `src/practice/db.py`. The real database
+is `practice.sqlite` in the private data repo (`data/raw/private/`, or `PRACTICE_DB`).
+
+## Entities, and what a CRM calls them
+
+| Here | CRM term | What it is |
+|---|---|---|
+| client | account (household) | Who pays and who you talk to. For tutoring this is often a parent. |
+| student | contact | Who is taught. Belongs to one client. A client can have several. |
+| inquiry | lead | Someone asking about lessons, with the classes they asked about and where they found you. |
+| session | activity | One lesson for one or more students of one client: hours, rate, money received. |
+
+**Lead conversion.** An inquiry starts as `new`. When it turns into work it is marked
+`converted` and linked to the client it became (`convert_inquiry`). A converted inquiry
+must have a client: the schema refuses one without.
+
+## Why a client and students, not one record per person
+
+In the old sheets the person who inquired is often not the person in the session log
+(a parent asks, a child is taught), and some session rows are siblings or a group
+taught together. With one record per person, that link was lost. With a client and
+its students, one inquiry, one bill and many students all hang off the same record.
+Test: `test_parent_inquiry_links_to_child_sessions`.
+
+A session's students must belong to the session's client, or a lesson gets billed
+to the wrong family. A trigger enforces it. Test: `test_session_rejects_student_of_another_client`.
+
+## Money
+
+Money is stored as integer cents (`rate_cents`, `received_cents`). The amount billed is
+`hours × rate`, worked out when it's read, and never stored. `received_cents` is NULL until paid.
+Received can differ from billed, as it sometimes does in the old sheet.
+
+## Storage
+
+SQLite: one file, no server, part of Python's standard library, and easy to back up by
+committing it to the private repo. The public repo holds the code and made-up test
+fixtures only.

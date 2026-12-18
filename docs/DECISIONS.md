@@ -19,3 +19,5 @@ locks, add a row; when one is superseded, strike it (`~~...~~`) or mark it
 
 | When | Decision | Full reasoning |
 |------|----------|----------------|
+| 2026-12-18 | Records are a client (payer/household) with one or more students; inquiries link to the client on conversion; a session's students must belong to its client. Approved by the owner. Tests: `test_parent_inquiry_links_to_child_sessions`, `test_session_rejects_student_of_another_client` | `docs/DATA_MODEL.md` |
+| 2026-12-18 | The store is one SQLite file in the private data repo, loaded once from the old sheets; money is integer cents. Approved by the owner. [unverifiable] | `docs/DATA_MODEL.md` §Storage |
