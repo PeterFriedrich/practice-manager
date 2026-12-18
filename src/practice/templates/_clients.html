@@ -1,0 +1,11 @@
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if clients %}
+<table>
+  <tr><th>Client</th><th>Students</th><th>Kind</th></tr>
+  {% for c in clients %}
+  <tr><td><a href="/clients/{{ c.id }}">{{ c.name }}</a></td><td>{{ c.students or "" }}</td><td>{{ c.kind }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No clients yet.</p>
+{% endif %}

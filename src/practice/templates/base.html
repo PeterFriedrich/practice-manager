@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Practice manager{% endblock %}</title>
+  <script src="https://unpkg.com/htmx.org@2.0.11/dist/htmx.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+    h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 2rem; }
+    form { display: grid; gap: .6rem; max-width: 28rem; }
+    label { display: grid; gap: .2rem; font-size: .9rem; }
+    input, select, textarea, button { font: inherit; padding: .4rem .5rem; }
+    button { width: fit-content; cursor: pointer; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #d0d7de; }
+    .error { color: #b42318; }
+    .muted { color: #59636e; }
+  </style>
+</head>
+<body>
+  <p><a href="/">Clients</a></p>
+  {% block body %}{% endblock %}
+</body>
+</html>
