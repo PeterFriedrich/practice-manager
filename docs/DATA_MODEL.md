@@ -38,3 +38,16 @@ Received can differ from billed, as it sometimes does in the old sheet.
 SQLite: one file, no server, part of Python's standard library, and easy to back up by
 committing it to the private repo. The public repo holds the code and made-up test
 fixtures only.
+
+## The app
+
+FastAPI serves plain HTML pages (Jinja templates in `src/practice/templates/`), and
+htmx swaps parts of a page in place, so adding a client updates the list without a reload.
+There's no JavaScript build step. Jinja escapes everything it renders, so a name can't
+inject HTML (`test_names_are_escaped`). The forms also work without JavaScript.
+
+Run it on the box, from the repo root:
+
+    PRACTICE_DB=data/raw/private/practice.sqlite .venv/bin/uvicorn practice.web:app --app-dir src
+
+It listens on 127.0.0.1:8000 only. The data is private, so don't bind it to a public address.
