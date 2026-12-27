@@ -72,3 +72,35 @@ WHEN (SELECT client_id FROM student WHERE id = NEW.student_id)
 BEGIN
     SELECT RAISE(ABORT, 'student belongs to a different client than the session');
 END;
+
+-- Fixed-fee work [deal / opportunity]: a price agreed for a body of work, not per hour.
+-- Hours are logged as work sessions for reference only; they never create a charge.
+CREATE TABLE IF NOT EXISTS project (
+    id                  INTEGER PRIMARY KEY,
+    client_id           INTEGER NOT NULL REFERENCES client(id),
+    name                TEXT NOT NULL,
+    status              TEXT NOT NULL DEFAULT 'talking'
+                        CHECK (status IN ('talking', 'agreed', 'done', 'paid')),
+    agreed_price_cents  INTEGER CHECK (agreed_price_cents >= 0),  -- NULL until agreed
+    agreement_note      TEXT,                                     -- what was agreed, and when
+    created_on          TEXT NOT NULL DEFAULT (date('now'))
+);
+
+CREATE TABLE IF NOT EXISTS work_session (
+    id          INTEGER PRIMARY KEY,
+    project_id  INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+    worked_on   TEXT NOT NULL,
+    start_time  TEXT,                       -- HH:MM
+    end_time    TEXT,
+    minutes     INTEGER NOT NULL CHECK (minutes > 0),
+    part        TEXT,                       -- which piece of the project
+    notes       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS payment (
+    id            INTEGER PRIMARY KEY,
+    project_id    INTEGER NOT NULL REFERENCES project(id),
+    paid_on       TEXT NOT NULL,
+    amount_cents  INTEGER NOT NULL CHECK (amount_cents > 0),
+    notes         TEXT
+);

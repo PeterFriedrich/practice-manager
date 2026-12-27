@@ -23,4 +23,19 @@
 {% for s in sessions %}<tr><td>{{ s.held_on }}</td><td>{{ s.students }}</td><td>{{ s.class or "" }}</td><td>{{ s.hours }}</td><td>{{ s.billed_cents | money }}</td><td>{% if s.received_cents is none %}<span class="error">unpaid</span>{% else %}{{ s.received_cents | money }}{% endif %}</td></tr>{% endfor %}
 </table>
 {% else %}<p class="muted">None.</p>{% endif %}
+{% if projects %}
+<h2>Projects</h2>
+{% for p in projects %}
+<h3>{{ p.name }} <span class="muted">({{ p.status }})</span></h3>
+<p>Price {% if p.agreed_price_cents is none %}<span class="muted">not agreed yet</span>{% else %}{{ p.agreed_price_cents | money }}{% endif %}
+ · {{ (p.minutes // 60) }} h {{ p.minutes % 60 }} min logged
+ · paid {{ p.paid_cents | money }}
+ {% if p.owing_cents is not none %} · owing {{ p.owing_cents | money }}{% endif %}
+ {% if p.per_hour_cents is not none %} · works out to {{ p.per_hour_cents | money }}/h{% endif %}</p>
+{% if p.agreement_note %}<p>{{ p.agreement_note }}</p>{% endif %}
+<table><tr><th>Date</th><th>Time</th><th>Length</th><th>Part</th><th>Notes</th></tr>
+{% for w in p.work %}<tr><td>{{ w.worked_on }}</td><td>{{ w.start_time or "" }}{% if w.end_time %}–{{ w.end_time }}{% endif %}</td><td>{{ w.minutes // 60 }} h {{ w.minutes % 60 }} min</td><td>{{ w.part or "" }}</td><td>{{ w.notes or "" }}</td></tr>{% endfor %}
+</table>
+{% endfor %}
+{% endif %}
 {% endblock %}
