@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS session (
     held_on             TEXT NOT NULL,
     hours               REAL NOT NULL CHECK (hours > 0),
     rate_cents          INTEGER NOT NULL CHECK (rate_cents >= 0),
-    received_cents      INTEGER,          -- NULL = not paid yet
+    received_cents      INTEGER,          -- from the old sheet; NULL = not paid. Ignored once a payment is allocated
+    billed_cents        INTEGER,          -- what was charged, when it differs from hours x rate
     location            TEXT,
     class               TEXT,
     subject             TEXT,
@@ -99,8 +100,36 @@ CREATE TABLE IF NOT EXISTS work_session (
 
 CREATE TABLE IF NOT EXISTS payment (
     id            INTEGER PRIMARY KEY,
-    project_id    INTEGER NOT NULL REFERENCES project(id),
+    client_id     INTEGER NOT NULL REFERENCES client(id),
+    project_id    INTEGER REFERENCES project(id),  -- set for fixed-fee work; NULL for lessons
     paid_on       TEXT NOT NULL,
     amount_cents  INTEGER NOT NULL CHECK (amount_cents > 0),
+    payer         TEXT,                             -- who sent it, e.g. a parent
+    method        TEXT,                             -- e-transfer, cash ...
     notes         TEXT
 );
+
+-- Which sessions a payment paid for. One transfer often covers several sessions;
+-- whatever is not allocated is credit on the client's account.
+CREATE TABLE IF NOT EXISTS payment_allocation (
+    payment_id    INTEGER NOT NULL REFERENCES payment(id) ON DELETE CASCADE,
+    session_id    INTEGER NOT NULL REFERENCES session(id),
+    amount_cents  INTEGER NOT NULL CHECK (amount_cents > 0),
+    PRIMARY KEY (payment_id, session_id)
+);
+
+CREATE TRIGGER IF NOT EXISTS allocation_same_client
+BEFORE INSERT ON payment_allocation
+WHEN (SELECT client_id FROM payment WHERE id = NEW.payment_id)
+  IS NOT (SELECT client_id FROM session WHERE id = NEW.session_id)
+BEGIN
+    SELECT RAISE(ABORT, 'payment and session belong to different clients');
+END;
+
+CREATE TRIGGER IF NOT EXISTS allocation_within_payment
+BEFORE INSERT ON payment_allocation
+WHEN (SELECT coalesce(sum(amount_cents), 0) FROM payment_allocation WHERE payment_id = NEW.payment_id)
+     + NEW.amount_cents > (SELECT amount_cents FROM payment WHERE id = NEW.payment_id)
+BEGIN
+    SELECT RAISE(ABORT, 'allocations exceed the payment');
+END;

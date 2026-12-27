@@ -63,3 +63,22 @@ It listens on 127.0.0.1:8000 only. The data is private, so don't bind it to a pu
 Tutoring stays hourly (session: hours x rate). Software work is priced by the job, so hours
 are logged only to show what the job paid per hour (price divided by hours logged).
 Test: `test_fixed_fee_project_hours_never_charge`.
+
+## Payments
+
+A payment is money received from a client (date, amount, who sent it, method). Allocations
+say which sessions it paid for and how much went to each. One transfer often covers several
+sessions; whatever isn't allocated is credit on the client's account. Balance = owing − credit.
+
+- A session with allocations takes its received amount from them, and the old sheet's
+  received amount is ignored, so money is never counted twice
+  (`test_recorded_payment_replaces_sheet_amount_not_added`). Older and cash payments with
+  no recorded transfer keep the sheet's amount.
+- `billed_cents` on a session records what was actually charged when it differs from
+  hours × rate, for example a 1.5-hour lesson charged as a 1-hour slot. A gap like that isn't a debt.
+- Allocations must belong to the payment's client and can't add up to more than the payment
+  (`test_allocation_guards`).
+- Fixed-fee project payments are payments with `project_id` set.
+
+Matching payments to sessions is often inferred from amounts and dates, so allocations are
+plain rows that are easy to delete and redo.

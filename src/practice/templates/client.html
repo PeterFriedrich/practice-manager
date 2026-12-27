@@ -4,7 +4,8 @@
 <h1>{{ client.name }}</h1>
 <p class="muted">{{ client.kind }}{% if client.email %} · {{ client.email }}{% endif %}{% if client.phone %} · {{ client.phone }}{% endif %} · since {{ client.created_on }}</p>
 {% if client.notes %}<p>{{ client.notes }}</p>{% endif %}
-<p>Billed {{ billed_cents | money }} · received {{ received_cents | money }} · owing {{ owing_cents | money }}</p>
+<p>Billed {{ billed_cents | money }} · received {{ received_cents | money }} · owing {{ owing_cents | money }}{% if credit_cents %} · credit {{ credit_cents | money }}{% endif %}
+ · <strong>{% if balance_cents > 0 %}they owe {{ balance_cents | money }}{% elif balance_cents < 0 %}you hold {{ (-balance_cents) | money }} credit{% else %}all square{% endif %}</strong></p>
 
 <h2>Students</h2>
 {% if students %}<ul>{% for s in students %}<li>{{ s.name }}{% if s.grade %} ({{ s.grade }}){% endif %}</li>{% endfor %}</ul>
@@ -17,10 +18,17 @@
 </table>
 {% else %}<p class="muted">None.</p>{% endif %}
 
+{% if payments %}
+<h2>Payments</h2>
+<table><tr><th>Date</th><th>Amount</th><th>From</th><th>Applied to sessions</th><th>Left as credit</th></tr>
+{% for p in payments %}<tr><td>{{ p.paid_on }}</td><td>{{ p.amount_cents | money }}</td><td>{{ p.payer or "" }}</td><td>{{ p.allocated_cents | money }}</td><td>{{ (p.amount_cents - p.allocated_cents) | money }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+
 <h2>Sessions</h2>
 {% if sessions %}
 <table><tr><th>Date</th><th>Students</th><th>Class</th><th>Hours</th><th>Billed</th><th>Received</th></tr>
-{% for s in sessions %}<tr><td>{{ s.held_on }}</td><td>{{ s.students }}</td><td>{{ s.class or "" }}</td><td>{{ s.hours }}</td><td>{{ s.billed_cents | money }}</td><td>{% if s.received_cents is none %}<span class="error">unpaid</span>{% else %}{{ s.received_cents | money }}{% endif %}</td></tr>{% endfor %}
+{% for s in sessions %}<tr><td>{{ s.held_on }}</td><td>{{ s.students }}</td><td>{{ s.class or "" }}</td><td>{{ s.hours }}</td><td>{{ s.billed_cents | money }}</td><td>{% if s.owing_cents %}<span class="error">owes {{ s.owing_cents | money }}</span>{% else %}{{ s.received_cents | money }}{% endif %}</td></tr>{% endfor %}
 </table>
 {% else %}<p class="muted">None.</p>{% endif %}
 {% if projects %}

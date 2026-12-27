@@ -63,7 +63,7 @@ def test_client_page_shows_linked_record(setup):
     db.add_session(conn, cid, [kid], held_on="2026-01-09", hours=2, rate_cents=3500)
     page = client.get(f"/clients/{cid}").text
     assert "Chem 20" in page and "2026-01-09" in page
-    assert "owing $70.00" in page and "unpaid" in page
+    assert "owing $70.00" in page and "owes $70.00" in page and "they owe $70.00" in page
     assert client.get("/clients/999").status_code == 404
 
 

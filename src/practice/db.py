@@ -16,8 +16,22 @@ def connect(path=None):
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    _migrate(conn)
     conn.executescript(SCHEMA.read_text())
     return conn
+
+
+def _migrate(conn):
+    """Bring a database made by an older schema up to date. Refuses to touch data it would lose."""
+    cols = lambda table: {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    if "session" in {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}:
+        if "billed_cents" not in cols("session"):
+            conn.execute("ALTER TABLE session ADD COLUMN billed_cents INTEGER")
+    if cols("payment") and "client_id" not in cols("payment"):
+        if conn.execute("SELECT count(*) FROM payment").fetchone()[0]:
+            raise RuntimeError("old payment table has rows; migrate it by hand")
+        conn.execute("DROP TABLE payment")
+    conn.commit()
 
 
 def add_client(conn, name, *, email=None, phone=None, kind="tutoring", notes=None, students=()):
@@ -114,24 +128,43 @@ def client_record(conn, client_id):
         (client_id,),
     ).fetchall()
     sessions = conn.execute(
-        """SELECT se.*, CAST(round(se.hours * se.rate_cents) AS INTEGER) AS billed_cents,
-                  group_concat(st.name, ', ') AS students
+        """SELECT se.*,
+                  coalesce(se.billed_cents, CAST(round(se.hours * se.rate_cents) AS INTEGER)) AS charged_cents,
+                  (SELECT sum(a.amount_cents) FROM payment_allocation a WHERE a.session_id = se.id) AS allocated_cents,
+                  (SELECT group_concat(st.name, ', ') FROM session_student ss JOIN student st ON st.id = ss.student_id
+                   WHERE ss.session_id = se.id) AS students
            FROM session se
-           JOIN session_student ss ON ss.session_id = se.id
-           JOIN student st ON st.id = ss.student_id
-           WHERE se.client_id = ? GROUP BY se.id ORDER BY se.held_on""",
+           WHERE se.client_id = ? ORDER BY se.held_on, se.id""",
         (client_id,),
     ).fetchall()
-    billed = sum(s["billed_cents"] for s in sessions)
-    received = sum(s["received_cents"] or 0 for s in sessions)
+    sessions = [dict(s) for s in sessions]
+    for s in sessions:
+        s["billed_cents"] = s.pop("charged_cents")
+        # A recorded payment replaces the sheet's received amount, so money is never counted twice.
+        if s["allocated_cents"] is not None:
+            s["received_cents"] = s["allocated_cents"]
+            s["owing_cents"] = max(s["billed_cents"] - s["allocated_cents"], 0)
+        else:
+            s["owing_cents"] = s["billed_cents"] if s["received_cents"] is None else 0
+    lesson_payments = conn.execute(
+        """SELECT p.*, coalesce((SELECT sum(amount_cents) FROM payment_allocation a WHERE a.payment_id = p.id), 0)
+                  AS allocated_cents
+           FROM payment p WHERE p.client_id = ? AND p.project_id IS NULL ORDER BY p.paid_on, p.id""",
+        (client_id,),
+    ).fetchall()
+    owing = sum(s["owing_cents"] for s in sessions)
+    credit = sum(p["amount_cents"] - p["allocated_cents"] for p in lesson_payments)
     return {
         "client": dict(client),
         "students": [dict(r) for r in students],
         "inquiries": [dict(r) for r in inquiries],
-        "sessions": [dict(r) for r in sessions],
-        "billed_cents": billed,
-        "received_cents": received,
-        "owing_cents": sum(s["billed_cents"] for s in sessions if s["received_cents"] is None),
+        "sessions": sessions,
+        "payments": [dict(p) for p in lesson_payments],
+        "billed_cents": sum(s["billed_cents"] for s in sessions),
+        "received_cents": sum(s["received_cents"] or 0 for s in sessions),
+        "owing_cents": owing,
+        "credit_cents": credit,
+        "balance_cents": owing - credit,  # positive: they owe you; negative: you hold their credit
         "projects": projects(conn, client_id),
     }
 
@@ -167,12 +200,26 @@ def add_work_session(conn, project_id, *, worked_on, start_time=None, end_time=N
         ).lastrowid
 
 
-def add_payment(conn, project_id, *, paid_on, amount_cents, notes=None):
+def add_payment(conn, client_id, *, paid_on, amount_cents, payer=None, method=None, notes=None,
+                project_id=None, allocations=()):
+    """Record money received. allocations: (session_id, cents) pairs it paid for; the rest is credit."""
     with conn:
-        return conn.execute(
-            "INSERT INTO payment (project_id, paid_on, amount_cents, notes) VALUES (?, ?, ?, ?)",
-            (project_id, paid_on, amount_cents, notes),
+        payment_id = conn.execute(
+            """INSERT INTO payment (client_id, project_id, paid_on, amount_cents, payer, method, notes)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (client_id, project_id, paid_on, amount_cents, payer, method, notes),
         ).lastrowid
+        conn.executemany(
+            "INSERT INTO payment_allocation (payment_id, session_id, amount_cents) VALUES (?, ?, ?)",
+            [(payment_id, s, c) for s, c in allocations],
+        )
+    return payment_id
+
+
+def set_billed(conn, session_id, cents):
+    """Record what a session was actually charged, when it differs from hours x rate."""
+    with conn:
+        conn.execute("UPDATE session SET billed_cents = ? WHERE id = ?", (cents, session_id))
 
 
 def projects(conn, client_id):
