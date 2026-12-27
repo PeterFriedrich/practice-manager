@@ -132,4 +132,62 @@ def client_record(conn, client_id):
         "billed_cents": billed,
         "received_cents": received,
         "owing_cents": sum(s["billed_cents"] for s in sessions if s["received_cents"] is None),
+        "projects": projects(conn, client_id),
     }
+
+
+def add_project(conn, client_id, name, *, status="talking", agreed_price_cents=None, agreement_note=None):
+    with conn:
+        return conn.execute(
+            "INSERT INTO project (client_id, name, status, agreed_price_cents, agreement_note) VALUES (?, ?, ?, ?, ?)",
+            (client_id, name.strip(), status, agreed_price_cents, agreement_note),
+        ).lastrowid
+
+
+def _minutes(start, end):
+    (h1, m1), (h2, m2) = (map(int, t.split(":")) for t in (start, end))
+    minutes = (h2 * 60 + m2) - (h1 * 60 + m1)
+    if minutes <= 0:
+        raise ValueError(f"end {end} is not after start {start}")
+    return minutes
+
+
+def add_work_session(conn, project_id, *, worked_on, start_time=None, end_time=None, minutes=None,
+                     part=None, notes=None):
+    """Log time on a fixed-fee project. Give start and end (HH:MM), or minutes."""
+    if start_time and end_time:
+        minutes = _minutes(start_time, end_time)
+    if not minutes:
+        raise ValueError("give start and end times, or minutes")
+    with conn:
+        return conn.execute(
+            """INSERT INTO work_session (project_id, worked_on, start_time, end_time, minutes, part, notes)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (project_id, worked_on, start_time, end_time, minutes, part, notes),
+        ).lastrowid
+
+
+def add_payment(conn, project_id, *, paid_on, amount_cents, notes=None):
+    with conn:
+        return conn.execute(
+            "INSERT INTO payment (project_id, paid_on, amount_cents, notes) VALUES (?, ?, ?, ?)",
+            (project_id, paid_on, amount_cents, notes),
+        ).lastrowid
+
+
+def projects(conn, client_id):
+    """A client's fixed-fee projects with their work log, payments, and what is owed."""
+    out = []
+    for p in conn.execute("SELECT * FROM project WHERE client_id = ? ORDER BY created_on, id", (client_id,)):
+        p = dict(p)
+        p["work"] = [dict(r) for r in conn.execute(
+            "SELECT * FROM work_session WHERE project_id = ? ORDER BY worked_on, start_time", (p["id"],))]
+        p["payments"] = [dict(r) for r in conn.execute(
+            "SELECT * FROM payment WHERE project_id = ? ORDER BY paid_on", (p["id"],))]
+        p["minutes"] = sum(w["minutes"] for w in p["work"])
+        p["paid_cents"] = sum(x["amount_cents"] for x in p["payments"])
+        price = p["agreed_price_cents"]
+        p["owing_cents"] = None if price is None else max(price - p["paid_cents"], 0)
+        p["per_hour_cents"] = None if price is None or not p["minutes"] else round(price * 60 / p["minutes"])
+        out.append(p)
+    return out

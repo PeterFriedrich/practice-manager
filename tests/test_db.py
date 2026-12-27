@@ -63,3 +63,25 @@ def test_blank_names_rejected_and_client_not_half_written(conn):
 def test_unknown_client_is_an_error(conn):
     with pytest.raises(LookupError):
         db.client_record(conn, 999)
+
+
+def test_fixed_fee_project_hours_never_charge(conn):
+    cid = db.add_client(conn, "Software Co", kind="software")
+    pid = db.add_project(conn, cid, "Website")
+    db.add_work_session(conn, pid, worked_on="2026-03-01", start_time="12:30", end_time="16:40", part="backend")
+    db.add_work_session(conn, pid, worked_on="2026-03-02", minutes=90, part="frontend")
+    rec = db.client_record(conn, cid)
+    p = rec["projects"][0]
+    assert p["minutes"] == 250 + 90
+    assert p["owing_cents"] is None and p["per_hour_cents"] is None  # no price agreed yet
+    assert rec["billed_cents"] == 0                                 # hours alone bill nothing
+    conn.execute("UPDATE project SET agreed_price_cents = 51000, status = 'agreed' WHERE id = ?", (pid,))
+    db.add_payment(conn, pid, paid_on="2026-03-10", amount_cents=20000)
+    p = db.client_record(conn, cid)["projects"][0]
+    assert p["owing_cents"] == 31000 and p["per_hour_cents"] == 9000  # 510 / (340/60)
+
+
+def test_work_session_rejects_end_before_start(conn):
+    pid = db.add_project(conn, db.add_client(conn, "X", kind="software"), "P")
+    with pytest.raises(ValueError):
+        db.add_work_session(conn, pid, worked_on="2026-03-01", start_time="16:00", end_time="15:00")

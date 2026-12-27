@@ -51,3 +51,15 @@ Run it on the box, from the repo root:
     PRACTICE_DB=data/raw/private/practice.sqlite .venv/bin/uvicorn practice.web:app --app-dir src
 
 It listens on 127.0.0.1:8000 only. The data is private, so don't bind it to a public address.
+
+## Fixed-fee projects (software work)
+
+| Here | CRM term | What it is |
+|---|---|---|
+| project | deal / opportunity | A body of work for one client at an agreed (handshake) price, blank until agreed. Status: talking, agreed, done, paid. |
+| work_session | time entry | Time spent on a project (date, start and end, which part). For reference only: it never creates a charge. |
+| payment | payment | Money received against a project. Owing = agreed price minus payments. |
+
+Tutoring stays hourly (session: hours x rate). Software work is priced by the job, so hours
+are logged only to show what the job paid per hour (price divided by hours logged).
+Test: `test_fixed_fee_project_hours_never_charge`.

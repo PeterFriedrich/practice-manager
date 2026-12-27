@@ -65,3 +65,13 @@ def test_client_page_shows_linked_record(setup):
     assert "Chem 20" in page and "2026-01-09" in page
     assert "owing $70.00" in page and "unpaid" in page
     assert client.get("/clients/999").status_code == 404
+
+
+def test_client_page_shows_project(setup):
+    client, path = setup
+    conn = db.connect(path)
+    cid = db.add_client(conn, "Software Co", kind="software")
+    pid = db.add_project(conn, cid, "Website")
+    db.add_work_session(conn, pid, worked_on="2026-03-01", start_time="12:30", end_time="16:40", part="backend")
+    page = client.get(f"/clients/{cid}").text
+    assert "Website" in page and "not agreed yet" in page and "4 h 10 min" in page and "backend" in page
